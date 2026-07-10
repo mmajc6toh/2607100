@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>팩트 체크 게임 + 타이머 & 이모티콘</title>
+  <style>
+    /* 전체 초기화 및 배경 설정 */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    body {
+      font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, 'Helvetica Neue', 'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif;
+      /* 진한 노란색으로 배경 변경 */
+      background-color: #F59E0B; 
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      color: #1f2937;
+      overflow: hidden; /* 이모티콘이 화면 밖으로 나가는 것을 방지 */
+    }
+
+    /* 게임 컨테이너 */
+    #game-container {
+      width: 100%;
+      max-width: 420px;
+      padding: 20px;
+      position: relative; 
+      z-index: 1;
+    }
+
+    /* 카드 스타일 */
+    .card {
+      background-color: #ffffff;
+      border-radius: 20px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15);
+      padding: 30px 20px;
+      min-height: 350px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      transition: background-color 0.4s ease, border-color 0.4s ease;
+      position: relative; /* 타이머의 기준 */
+    }
+
+    /* 반응형 색상 (정답/오답) */
+    .card.correct { background-color: #d1fae5; border: 2px solid #059669; }
+    .card.wrong { background-color: #fee2e2; border: 2px solid #dc2626; }
+
+    /* 타이머 표시 */
+    #timer {
+      position: absolute;
+      top: 15px;
+      right: 15px;
+      font-size: 1.1rem;
+      font-weight: 800;
+      color: #3b82f6;
+      background-color: rgba(255, 255, 255, 0.8);
+      padding: 5px 10px;
+      border-radius: 8px;
+    }
+
+    /* 이미지 및 텍스트 */
+    #news-image {
+      max-width: 100%;
+      max-height: 200px;
+      border-radius: 12px;
+      margin-bottom: 20px;
+      display: none;
+      object-fit: cover;
+    }
+    
+    .headline {
+      font-size: 1.3rem;
+      font-weight: 700;
+      line-height: 1.5;
+      word-break: keep-all;
+      margin-bottom: 20px;
+    }
+
+    .reason-box {
+      display: none;
+      background: rgba(255, 255, 255, 0.6);
+      padding: 15px;
+      border-radius: 12px;
+      font-size: 1rem;
+      line-height: 1.5;
+      margin-top: 10px;
+      width: 100%;
+      text-align: left;
+    }
+    .reason-box .result-title {
+      font-weight: 900;
+      font-size: 1.1rem;
+      margin-bottom: 8px;
+      display: block;
+    }
+
+    /* 버튼 영역 */
+    .btn-group {
+      display: flex;
+      gap: 12px;
+      width: 100%;
+      margin-top: 20px;
+    }
+    
+    button {
+      flex: 1;
+      padding: 16px;
+      font-size: 1.1rem;
+      font-weight: bold;
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: transform 0.1s, filter 0.2s;
+    }
+    button:active {
+      transform: scale(0.97);
+    }
+
+    .btn-real {
+      background-color: #3b82f6;
+      color: white;
+    }
+    .btn-fake {
+      background-color: #ef4444;
+      color: white;
+    }
+    
+    #next-btn {
+      display: none;
+      width: 100%;
+      background-color: #10b981;
+      color: white;
+      margin-top: 20px;
+    }
+
+    /* 결과 화면 */
+    #result-screen {
+      display: none;
+      background-color: #ffffff;
+      border-radius: 20px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15);
+      padding: 40px 20px;
+      text-align: center;
+    }
+    #result-screen h2 {
+      font-size: 1.8rem;
+      margin-bottom: 10px;
+    }
+    .score-display {
+      font-size: 3rem;
+      font-weight: 800;
+      color: #3b82f6;
+      margin: 20px 0;
+    }
+    .score-display span {
+      color: #9ca3af;
+      font-size: 2rem;
+    }
+
+    /* 화면 전체를 덮는 이모티콘 애니메이션 오버레이 */
+    #animation-overlay {
+      position: fixed; 
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none; 
+      z-index: 100; 
+      display: none;
+    }
+
+    .emoji {
+      position: absolute;
+      opacity: 0;
+      /* 애니메이션 속도를 변수로 받아 각각 다르게 설정 */
+      animation: chaoticMove var(--duration) cubic-bezier(0.25, 1, 0.5, 1) forwards;
+      text-shadow: 0 5px 15px rgba(0,0,0,0.3);
+    }
+
+    /* 중구난방으로 사방팔방 튀는 애니메이션 */
+    @keyframes chaoticMove {
+      0% {
+        transform: translate(0, 0) scale(0) rotate(0deg);
+        opacity: 1;
+      }
+      20% {
+        transform: translate(var(--x1), var(--y1)) scale(1.2) rotate(var(--r1));
+      }
+      40% {
+        transform: translate(var(--x2), var(--y2)) scale(0.8) rotate(var(--r2));
+      }
+      60% {
+        transform: translate(var(--x3), var(--y3)) scale(1.5) rotate(var(--r3));
+      }
+      80% {
+        transform: translate(var(--x4), var(--y4)) scale(1) rotate(var(--r4));
+      }
+      100% {
+        transform: translate(var(--x5), var(--y5)) scale(0) rotate(var(--r5));
+        opacity: 0;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <div id="game-container">
+    <div id="game-screen">
+      <div class="card" id="card">
+        <div id="timer">5초</div>
+        <img id="news-image" src="" alt="뉴스 관련 이미지">
+        <div class="headline" id="headline">헤드라인 로딩 중...</div>
+        
+        <div class="reason-box" id="reason-box">
+          <span class="result-title" id="result-title"></span>
+          <span id="reason-text"></span>
+        </div>
+      </div>
+
+      <div class="btn-group" id="btn-group">
+        <button class="btn-real" onclick="checkAnswer(false)">진짜</button>
+        <button class="btn-fake" onclick="checkAnswer(true)">가짜</button>
+      </div>
+      <button id="next-btn" onclick="nextCard()">다음으로 넘어가기</button>
+    </div>
+
+    <div id="result-screen">
+      <h2>팩트 체크 완료!</h2>
+      <p>당신의 가짜 뉴스 판별 점수는?</p>
+      <div class="score-display">
+        <b id="final-score">0</b> <span>/ 3</span>
+      </div>
+      <p>수고했어! 팩트 체크는 늘 중요하지 😎</p>
+    </div>
+  </div>
+  
+  <div id="animation-overlay"></div>
+
+  <script>
+    const newsData = [
+      {
+        "headline": "환경부 지침으로 인해 다음 달부터 모든 카페에서 컵 홀더(종이) 한 개당 100원씩 환경부담금 따로 결제해야 한다.",
+        "isFake": true,
+        "reason": "정부가 검토한 제도는 '일회용 컵 보증금제'일 뿐 종이 홀더는 대상이 아니다.",
+        "image": null
+      },
+      {
+        "headline": "민트초코는 영국 왕실 결혼식 디저트 공모전 우승으로 탄생한 음식이다.",
+        "isFake": false,
+        "reason": "엘리자베스 2세 여왕의 딸인 앤 공주 결혼식 디저트 공모전에서 민트 로열(Mint Royale)이 1등을 차지하며 전 세계적인 민트 초콜릿 열풍의 시작점이 되었습니다.",
+        "image": null
+      },
+      {
+        "headline": "고양이가 앞발로 꾹꾹이 하는 것은 원래 야생에서 독사가 있는지 땅바닥 다져보던 생존 본능이 남은 것이다",
+        "isFake": true,
+        "reason": "그냥 어릴 때 밥먹던 습관이 남은 겁니다.",
+        "image": null
+      }
+    ];
+
+    let currentIndex = 0;
+    let score = 0;
+    let timer;
+    let timeLeft = 5;
+
+    const cardEl = document.getElementById('card');
+    const timerEl = document.getElementById('timer');
+    const imageEl = document.getElementById('news-image');
+    const headlineEl = document.getElementById('headline');
+    const reasonBoxEl = document.getElementById('reason-box');
+    const resultTitleEl = document.getElementById('result-title');
+    const reasonTextEl = document.getElementById('reason-text');
+    const btnGroupEl = document.getElementById('btn-group');
+    const nextBtnEl = document.getElementById('next-btn');
+    const animationOverlayEl = document.getElementById('animation-overlay');
+
+    function renderCard() {
+      const currentNews = newsData[currentIndex];
+      
+      cardEl.className = 'card';
+      reasonBoxEl.style.display = 'none';
+      btnGroupEl.style.display = 'flex';
+      nextBtnEl.style.display = 'none';
+      timeLeft = 5;
+      timerEl.textContent = `5초`;
+      clearInterval(timer);
+
+      headlineEl.textContent = currentNews.headline;
+      
+      if (currentNews.image !== null) {
+        imageEl.src = currentNews.image;
+        imageEl.style.display = 'block';
+      } else {
+        imageEl.style.display = 'none';
+        imageEl.src = "";
+      }
+
+      startTimer();
+    }
+
+    function startTimer() {
+      timer = setInterval(() => {
+        timeLeft--;
+        timerEl.textContent = `${timeLeft}초`;
+        if (timeLeft <= 0) {
+          clearInterval(timer);
+          checkAnswer(true); 
+        }
+      }, 1000);
+    }
+
+    function checkAnswer(userGuessFake) {
+      clearInterval(timer);
+
+      const currentNews = newsData[currentIndex];
+      const isCorrect = (userGuessFake === currentNews.isFake);
+
+      if (isCorrect) {
+        cardEl.classList.add('correct');
+        resultTitleEl.textContent = "⭕ 정답입니다!";
+        resultTitleEl.style.color = "#059669";
+        score++;
+        triggerAnimation('correct'); 
+      } else {
+        cardEl.classList.add('wrong');
+        resultTitleEl.textContent = "❌ 틀렸습니다!";
+        resultTitleEl.style.color = "#dc2626";
+        triggerAnimation('wrong'); 
+      }
+
+      reasonTextEl.textContent = currentNews.reason;
+      reasonBoxEl.style.display = 'block';
+      
+      btnGroupEl.style.display = 'none';
+      nextBtnEl.style.display = 'block';
+    }
+
+    function triggerAnimation(type) {
+      const emojis = type === 'correct' ? ['👏', '🎉', '🤩', '😂', '😄'] : ['😢', '😭', '😞', '😟', '😓'];
+      animationOverlayEl.style.display = 'block';
+      
+      // 개수도 늘려서 더 정신없게 (50개)
+      for (let i = 0; i < 50; i++) { 
+        const emojiEl = document.createElement('span');
+        emojiEl.className = 'emoji';
+        emojiEl.textContent = emojis[Math.floor(Math.random() * emojis.length)];
+        
+        // 화면 안 임의의 위치에서 시작
+        emojiEl.style.left = `${Math.random() * 100}vw`;
+        emojiEl.style.top = `${Math.random() * 100}vh`;
+        
+        // 무작위 크기 (3rem ~ 7rem)
+        const size = Math.random() * 4 + 3; 
+        emojiEl.style.fontSize = `${size}rem`;
+        
+        // 지속 시간을 5초 정도로 늘림 (4.5초 ~ 5.5초)
+        const duration = Math.random() * 1 + 4.5;
+        emojiEl.style.setProperty('--duration', `${duration}s`);
+        
+        // 5단계의 무작위 이동 좌표 및 회전값 생성
+        for (let step = 1; step <= 5; step++) {
+          const moveX = (Math.random() - 0.5) * 120; // -60vw ~ 60vw 이동
+          const moveY = (Math.random() - 0.5) * 120; // -60vh ~ 60vh 이동
+          const rotate = (Math.random() - 0.5) * 720; // -360도 ~ 360도 회전
+          
+          emojiEl.style.setProperty(`--x${step}`, `${moveX}vw`);
+          emojiEl.style.setProperty(`--y${step}`, `${moveY}vh`);
+          emojiEl.style.setProperty(`--r${step}`, `${rotate}deg`);
+        }
+        
+        animationOverlayEl.appendChild(emojiEl);
+        
+        setTimeout(() => {
+          emojiEl.remove();
+        }, duration * 1000 + 100);
+      }
+      
+      // 애니메이션이 5초 넘게 지속되므로, 컨테이너를 가리는 타이머도 6초로 증가
+      setTimeout(() => {
+        animationOverlayEl.style.display = 'none';
+      }, 6000); 
+    }
+
+    function nextCard() {
+      clearInterval(timer);
+      currentIndex++;
+      
+      if (currentIndex < newsData.length) {
+        renderCard();
+      } else {
+        showResult();
+      }
+    }
+
+    function showResult() {
+      document.getElementById('game-screen').style.display = 'none';
+      document.getElementById('result-screen').style.display = 'block';
+      document.getElementById('final-score').textContent = score;
+    }
+
+    renderCard();
+  </script>
+</body>
+</html>
